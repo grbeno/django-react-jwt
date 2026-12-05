@@ -4,8 +4,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from django_rest_passwordreset.signals import reset_password_token_created
-
-from config.settings import DEBUG
+from config.settings import DEBUG, EMAIL_HOST_USER, env
 
 
 @receiver(reset_password_token_created)
@@ -36,19 +35,29 @@ def password_reset_token_created(sender, instance, reset_password_token, *args, 
     email_html_message = render_to_string('email/user_reset_password.html', context)
     email_plaintext_message = render_to_string('email/user_reset_password.txt', context)
 
-    sent_from = "szaktan-dev@szaktanweb.com"
+    sent_from = EMAIL_HOST_USER #"szaktan-dev@szaktanweb.com"
     if DEBUG:
-        sent_from = "smtp://127.0.0.1:1025" 
+        sent_from = "smtp://127.0.0.1:1025"
+        msg = EmailMultiAlternatives(
+            # title:
+            "Password Reset for {title}".format(title="Some website title"),
+            # message:
+            email_plaintext_message,
+            # from:
+            sent_from,
+            # to:
+            [reset_password_token.user.email]
+        )
+        msg.attach_alternative(email_html_message, "text/html")
+        msg.send()
+    else:
+        import resend
+        sent_from = EMAIL_HOST_USER
+        resend.api_key = env.str("RESEND_API_KEY")
+        msg = resend.Emails.send({
+            "from": sent_from,
+            "to": [reset_password_token.user.email],
+            "subject": "Jelszó visszaállítás",
+            "text": email_plaintext_message,
+        })
     
-    msg = EmailMultiAlternatives(
-        # title:
-        "Password Reset for {title}".format(title="Some website title"),
-        # message:
-        email_plaintext_message,
-        # from:
-        sent_from,
-        # to:
-        [reset_password_token.user.email]
-    )
-    msg.attach_alternative(email_html_message, "text/html")
-    msg.send()
